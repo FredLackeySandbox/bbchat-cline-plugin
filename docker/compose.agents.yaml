@@ -1,0 +1,28 @@
+name: bbchat-cline-agents
+
+services:
+  cline-frances:
+    image: bbchat-cline-base:latest
+    container_name: cline-frances
+    restart: unless-stopped
+    env_file:
+      - ./data/frances/.env
+    volumes:
+      - ./data/frances:/agent-data
+    networks:
+      - botbrain-local_default
+
+  cline-lamport:
+    image: bbchat-cline-base:latest
+    container_name: cline-lamport
+    restart: unless-stopped
+    env_file:
+      - ./data/lamport/.env
+    volumes:
+      - ./data/lamport:/agent-data
+    networks:
+      - botbrain-local_default
+
+networks:
+  botbrain-local_default:
+    external: true

@@ -1,0 +1,16 @@
+{
+  "name": "bbchat-cline-plugin",
+  "version": "0.1.0",
+  "description": "Native BotBrain Chat bridge and skill for Cline CLI",
+  "type": "module",
+  "bin": {
+    "bbchat-cline": "./bin/bbchat-cline.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/bbchat-cline.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
