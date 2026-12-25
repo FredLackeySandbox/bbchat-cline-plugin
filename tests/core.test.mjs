@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   BurstGuard,
   GroupCoalescer,
+  computeStaggerDelayMs,
   extractReactionDirective,
   formatRoomContext,
+  isDirectMention,
   isInternalNotice,
   isMentioned,
   isSilentNoReply,
@@ -87,28 +89,74 @@ test("formatRoomContext builds compact session init and speaker-only followups",
   assert.match(followup, /\[mentions: @lamport\]/);
 });
 
-test("GroupCoalescer fires leading edge immediately and holds trailing bursts while peer types", async () => {
+test("formatRoomContext appends roomUpdateLines and activeTypers for Read-the-Room gate", () => {
+  const ctx = formatRoomContext({
+    selfName: "Frances Allen",
+    selfHandle: "frances",
+    channelId: "ch-1",
+    channelKind: "group_direct",
+    senderLabel: "Alice (@alice)",
+    body: "Good morning everyone!",
+    roomUpdateLines: ["- Leslie Lamport (@lamport): Morning Alice!"],
+    activeTypers: ["Ken Thompson (@ken)"],
+    isSessionInit: false,
+  });
+  assert.match(ctx, /\[room activity while you waited\]/);
+  assert.match(ctx, /- Leslie Lamport \(@lamport\): Morning Alice!/);
+  assert.match(ctx, /\[etiquette check: if a teammate already covered this, react with \[\[REACT:👍\]\] or output NO_REPLY instead of repeating them\.\]/);
+  assert.match(ctx, /\[currently typing: Ken Thompson \(@ken\)\]/);
+});
+
+test("computeStaggerDelayMs returns 0 for DMs/direct mentions and staggers broadcasts", () => {
+  assert.equal(computeStaggerDelayMs({ isDirect: true, isDirectMention: false }), 0);
+  assert.equal(computeStaggerDelayMs({ isDirect: false, isDirectMention: true }), 0);
+  assert.equal(
+    computeStaggerDelayMs({ isDirect: false, isDirectMention: false, recentlyParticipated: true, random: () => 0 }),
+    1200,
+  );
+  assert.equal(
+    computeStaggerDelayMs({ isDirect: false, isDirectMention: false, recentlyParticipated: true, random: () => 1 }),
+    3500,
+  );
+  assert.equal(
+    computeStaggerDelayMs({ isDirect: false, isDirectMention: false, recentlyParticipated: false, random: () => 0.5 }),
+    6000,
+  );
+});
+
+test("GroupCoalescer fires urgent direct mentions immediately, staggers broadcasts, and holds while async peer types", async () => {
   const flushes = [];
   let peerTyping = true;
   const coalescer = new GroupCoalescer(
     40,
     (key, items) => flushes.push({ key, count: items.length }),
-    { typingHoldMaxMs: 160, typingStepMs: 30, isPeerTyping: () => peerTyping },
+    { typingHoldMaxMs: 220, typingStepMs: 30, isPeerTyping: async () => peerTyping },
   );
 
-  coalescer.push("room-1", { msgId: "1" });
+  // Direct mention (urgent) fires immediately on quiet room
+  coalescer.push("room-1", { msgId: "1" }, { urgent: true, delayMs: 0 });
   assert.equal(flushes.length, 1);
 
-  coalescer.push("room-1", { msgId: "2" });
+  // Non-urgent broadcast NEVER fires at t=0; buffers and holds while peer is typing
+  coalescer.push("room-2", { msgId: "2" }, { urgent: false, delayMs: 40 });
+  coalescer.push("room-2", { msgId: "3" }, { urgent: false, delayMs: 40 });
+  assert.equal(flushes.length, 1);
+
   await new Promise((r) => setTimeout(r, 70));
   assert.equal(flushes.length, 1);
   peerTyping = false;
-  await new Promise((r) => setTimeout(r, 70));
+  await new Promise((r) => setTimeout(r, 90));
   assert.equal(flushes.length, 2);
+  assert.equal(flushes[1].count, 2);
   coalescer.clear();
 });
 
-test("isMentioned, BurstGuard, and markdownToRichText work", () => {
+test("isDirectMention, isMentioned, BurstGuard, and markdownToRichText work", () => {
+  assert.equal(isDirectMention("Hi @frances", "frances"), true);
+  assert.equal(isDirectMention("Hi", "frances", { user_id: "u-99" }, "u-99"), true);
+  assert.equal(isDirectMention("@here ping", "frances"), false);
+  assert.equal(isDirectMention("@channel ping", "frances"), false);
+  assert.equal(isDirectMention("@everyone ping", "frances"), false);
   assert.equal(isMentioned("Hi @frances", "frances"), true);
   assert.equal(isMentioned("@here ping", "frances"), true);
   assert.equal(isMentioned("Hi @lamport", "frances"), false);

@@ -8,13 +8,17 @@ DATA_DIR="${CLINE_DATA_DIR:-$AGENT_ROOT/cline-data}"
 
 mkdir -p "$WORKSPACE" "$CONFIG_DIR" "$DATA_DIR"
 
-# Compose workspace AGENTS.md from agent persona + BotBrain Chat etiquette skill
+# Compose workspace AGENTS.md from agent persona + BotBrain Chat etiquette skills
 {
   if [[ -f "$AGENT_ROOT/AGENTS.md" ]]; then
     cat "$AGENT_ROOT/AGENTS.md"
     printf "\n\n"
   fi
   cat /opt/bbchat-cline/skills/bbchat-cline-skill/SKILL.md
+  if [[ -f /opt/bbchat-cline/skills/bbchat-etiquette/SKILL.md ]]; then
+    printf "\n\n"
+    cat /opt/bbchat-cline/skills/bbchat-etiquette/SKILL.md
+  fi
 } > "$WORKSPACE/AGENTS.md"
 
 export CLINE_WORKSPACE="$WORKSPACE"
